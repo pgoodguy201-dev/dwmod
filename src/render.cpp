@@ -6,13 +6,15 @@
 #include <GLES3/gl3.h>
 #include <cstring>
 #include <pthread.h>
+#include "plt_hook.h"
 
 extern void draw_menu();
-bool hook_egl_swap(void* replacement);
-void* orig_egl_swap();
+
+static EGLBoolean (*g_orig_swap)(EGLDisplay, EGLSurface) = nullptr;
+static __eglMustCastToProperFunctionPointerType (*g_orig_getproc)(const char*) = nullptr;
+static int g_swap_calls = 0;
 
 static bool g_imgui_ready = false;
-static EGLBoolean (*g_orig_swap)(EGLDisplay, EGLSurface) = nullptr;
 static pthread_mutex_t g_render_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void init_imgui(int w, int h) {
@@ -50,12 +52,20 @@ static void init_imgui(int w, int h) {
     mod_log("ImGui 就绪 %dx%d", w, h);
 }
 
-static int g_swap_calls = 0;
+static EGLBoolean my_swap(EGLDisplay, EGLSurface);
+static void* my_getproc(const char* name) {
+    if (name) {
+        if (strcmp(name, "eglSwapBuffers") == 0 || strcmp(name, "eglSwapBuffersWithDamageKHR") == 0) {
+            mod_log("getproc 拦截 %s -> 返回我们的实现", name);
+            return (void*)my_swap;
+        }
+    }
+    return g_orig_getproc ? (void*)g_orig_getproc(name) : nullptr;
+}
 
 static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
     if (g_swap_calls < 3) mod_log("my_swap 被调用 #%d dpy=%p surf=%p", g_swap_calls, (void*)dpy, (void*)surf);
     g_swap_calls++;
-    if (!g_orig_swap) g_orig_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))orig_egl_swap();
     EGLint w = 0, h = 0;
     eglQuerySurface(dpy, surf, EGL_WIDTH, &w);
     eglQuerySurface(dpy, surf, EGL_HEIGHT, &h);
@@ -78,14 +88,13 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
 }
 
 void start_render() {
-    // 等一会儿再装 hook，确保 libunity 已把重定位做完
-    for (int i = 0; i < 300; i++) {
-        if (hook_egl_swap((void*)my_swap)) {
-            mod_log("eglSwapBuffers hook 已安装");
-            return;
-        }
+    bool swap_ok = false, proc_ok = false;
+    for (int i = 0; i < 300 && !(swap_ok && proc_ok); i++) {
+        if (!swap_ok) swap_ok = patch_got("libunity.so", "eglSwapBuffers", (void*)my_swap, (void**)&g_orig_swap) > 0;
+        if (!proc_ok) proc_ok = patch_got("libunity.so", "eglGetProcAddress", (void*)my_getproc, (void**)&g_orig_getproc) > 0;
+        if (swap_ok && proc_ok) break;
         struct timespec ts{0, 200 * 1000 * 1000};
         nanosleep(&ts, nullptr);
     }
-    mod_log("hook 安装失败");
+    mod_log("hook 结果: swap=%d getproc=%d orig_swap=%p", swap_ok, proc_ok, (void*)g_orig_swap);
 }
