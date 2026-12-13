@@ -34,7 +34,7 @@ using thread_attach_t           = void* (*)(Il2CppDomain*);
 using class_get_parent_t        = Il2CppClass* (*)(Il2CppClass*);
 using method_get_return_type_t  = void* (*)(const MethodInfo*);
 using type_get_name_t           = char* (*)(const void*);
-using free_t                    = void (*)(void*);
+using il2cpp_free_t             = void (*)(void*);
 
 inline domain_get_t domain_get;
 inline domain_get_assemblies_t domain_get_assemblies;
@@ -54,7 +54,7 @@ inline thread_attach_t thread_attach;
 inline class_get_parent_t class_get_parent;
 inline method_get_return_type_t method_get_return_type;
 inline type_get_name_t type_get_name;
-inline free_t il2cpp_free;
+inline il2cpp_free_t il2cpp_free;
 
 inline bool bind() {
     void* h = dlopen("libil2cpp.so", RTLD_NOLOAD | RTLD_NOW);
