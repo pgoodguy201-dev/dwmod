@@ -4,6 +4,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <dlfcn.h>
+#include <cstdio>
 
 // ARM64 跳板：LDR X16,#8 ; BR X16 ; .quad target
 static const uint32_t kLdrX16 = 0x58000050u;
