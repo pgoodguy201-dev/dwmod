@@ -106,6 +106,7 @@ static void* worker(void*) {
     dump_class(img, "CombatSandbox", "CarriedRifle");
     dump_class(img, "CombatSandbox", "Physiology");
     mod_log("PROBE DONE");
+    { extern void features_init(Il2CppImage*); features_init(img); }
     sleep(8);
     { extern void detect_graphics_api(); detect_graphics_api(); }
     return nullptr;

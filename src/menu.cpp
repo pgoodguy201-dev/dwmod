@@ -2,6 +2,11 @@
 #include <cstdio>
 
 extern bool g_menu_visible;
+extern float g_wep_damage;
+extern int   g_wep_mag;
+extern float g_wep_rpm;
+extern float g_wep_recoil;
+extern void  features_apply();
 static bool g_style_done = false;
 static int g_tab = 0;
 
@@ -95,7 +100,13 @@ void draw_menu() {
     } else if (g_tab == 1) {
         ImGui::TextDisabled("武器");
         ImGui::Separator();
-        ImGui::SliderFloat("伤害倍率", &demo_slider, 0.0f, 100.0f, "%.1f");
+        ImGui::SliderFloat("伤害倍率", &g_wep_damage, 0.5f, 20.0f, "x%.1f");
+        ImGui::SliderInt("弹匣容量", &g_wep_mag, -1, 200);
+        ImGui::SliderFloat("射速倍率", &g_wep_rpm, 0.5f, 10.0f, "x%.1f");
+        ImGui::SliderFloat("后坐力倍率", &g_wep_recoil, 0.0f, 3.0f, "x%.2f");
+        ImGui::Spacing();
+        if (ImGui::Button("应用到所有武器", ImVec2(-1, 38))) features_apply();
+        ImGui::TextDisabled("弹匣 -1 = 不修改");
     } else if (g_tab == 2) {
         ImGui::TextDisabled("视觉");
         ImGui::Separator();
