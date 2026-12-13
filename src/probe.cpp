@@ -8,35 +8,8 @@
 #include <android/log.h>
 #include <sys/stat.h>
 
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static FILE* g_fp = nullptr;
-
-void mod_log(const char* fmt, ...) {
-    pthread_mutex_lock(&g_lock);
-    if (!g_fp) {
-        const char* dirs[] = {
-            "/storage/emulated/0/Android/data/com.smillingsnaillstudios.dummywar/files",
-            "/sdcard/Android/data/com.smillingsnaillstudios.dummywar/files",
-        };
-        for (auto d : dirs) {
-            mkdir("/storage/emulated/0/Android/data/com.smillingsnaillstudios.dummywar", 0777);
-            mkdir(d, 0777);
-            char path[320];
-            snprintf(path, sizeof path, "%s/dwmod.log", d);
-            g_fp = fopen(path, "a");
-            if (g_fp) break;
-        }
-    }
-    char buf[512];
-    va_list ap; va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-    __android_log_print(ANDROID_LOG_INFO, "DWMod", "%s", buf);
-    if (g_fp) { fprintf(g_fp, "%s\n", buf); fflush(g_fp); }
-    pthread_mutex_unlock(&g_lock);
-}
+#include "log.h"
 #include "il2cpp_api.h"
-// dbg 定义在 il2cpp_api.h 之前，LOGI/LOGE 仅用于 bind()
 
 static void* libil2cpp = nullptr;
 
@@ -136,8 +109,13 @@ static void* worker(void*) {
     return nullptr;
 }
 
+void start_render();
+static void* render_thread(void*) { start_render(); return nullptr; }
+
 extern "C" __attribute__((constructor)) void on_load() {
     mod_log("libdwmod.so 已注入");
     pthread_t t;
     pthread_create(&t, nullptr, worker, nullptr);
+    pthread_t t2;
+    pthread_create(&t2, nullptr, render_thread, nullptr);
 }

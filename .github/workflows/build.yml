@@ -21,6 +21,9 @@ jobs:
           fi
           echo "ANDROID_NDK_HOME=$NDK" >> $GITHUB_ENV
 
+      - name: Fetch ImGui
+        run: git clone --depth 1 https://github.com/ocornut/imgui third_party/imgui
+
       - name: Build
         run: |
           cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
