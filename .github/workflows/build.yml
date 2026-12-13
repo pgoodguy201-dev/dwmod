@@ -5,16 +5,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK
+
+      - name: Locate NDK
         run: |
-          yes | sdkmanager --install "ndk;26.3.11579264" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+          set -e
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ -d "$ANDROID_HOME/ndk" ] && [ -n "$(ls -A $ANDROID_HOME/ndk 2>/dev/null)" ]; then
+            NDK=$(ls -d $ANDROID_HOME/ndk/* | head -1)
+            echo "使用预装 NDK: $NDK"
+          else
+            echo "预装 NDK 不存在，下载 r27c"
+            curl -sSL -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+            unzip -q /tmp/ndk.zip -d /opt/
+            NDK=/opt/android-ndk-r27c
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> $GITHUB_ENV
+
       - name: Build
         run: |
           cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j4
+          ls -l build/libdwmod.so
+
       - uses: actions/upload-artifact@v4
         with:
           name: libdwmod
