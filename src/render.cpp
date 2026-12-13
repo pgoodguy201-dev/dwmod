@@ -50,7 +50,11 @@ static void init_imgui(int w, int h) {
     mod_log("ImGui 就绪 %dx%d", w, h);
 }
 
+static int g_swap_calls = 0;
+
 static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
+    if (g_swap_calls < 3) mod_log("my_swap 被调用 #%d dpy=%p surf=%p", g_swap_calls, (void*)dpy, (void*)surf);
+    g_swap_calls++;
     if (!g_orig_swap) g_orig_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))orig_egl_swap();
     EGLint w = 0, h = 0;
     eglQuerySurface(dpy, surf, EGL_WIDTH, &w);
