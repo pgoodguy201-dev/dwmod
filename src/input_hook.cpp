@@ -104,66 +104,36 @@ static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
     return g_orig_inject ? ((Fn)g_orig_inject)(env, thiz, event) : JNI_FALSE;
 }
 
+// Java 层注入入口：com.dwmod.Touch.feed(MotionEvent)
+extern "C" JNIEXPORT void JNICALL
+Java_com_dwmod_Touch_feed(JNIEnv* env, jclass, jobject event) {
+    if (!event) return;
+    static jmethodID mAction = nullptr, mX = nullptr, mY = nullptr, mPc = nullptr;
+    if (!mAction) {
+        jclass c = env->GetObjectClass(event);
+        mAction = env->GetMethodID(c, "getAction", "()I");
+        mX = env->GetMethodID(c, "getX", "()F");
+        mY = env->GetMethodID(c, "getY", "()F");
+        mPc = env->GetMethodID(c, "getPointerCount", "()I");
+        if (!ImGui::GetCurrentContext()) mod_log("input: ImGui 未初始化，事件丢弃");
+    }
+    if (!ImGui::GetCurrentContext()) return;
+
+    int act = env->CallIntMethod(event, mAction);
+    int pc = mPc ? env->CallIntMethod(event, mPc) : 1;
+    float x = env->CallFloatMethod(event, mX);
+    float y = env->CallFloatMethod(event, mY);
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    int a = act & 0xff;
+    if (a == 0) io.AddMouseButtonEvent(0, true);
+    else if (a == 1 || a == 3) io.AddMouseButtonEvent(0, false);
+
+    static bool logged = false;
+    if (!logged && a == 0) { logged = true; mod_log("触摸事件到达: %.1f,%.1f pc=%d", x, y, pc); }
+}
+
 void start_input_hook() {
-    std::vector<Seg> segs;
-    uintptr_t base = 0;
-    if (!collect_segs("libunity.so", segs, &base)) { mod_log("input: 找不到 libunity"); return; }
-    mod_log("input: libunity base=%p，段 %zu 个", (void*)base, segs.size());
-
-    const char* needle = "nativeInjectEvent";
-    size_t nlen = strlen(needle);
-
-    // 1) 收集所有出现位置
-    std::vector<uintptr_t> strs;
-    for (auto& sg : segs) {
-        for (uintptr_t a = sg.start; a + nlen < sg.end; a++) {
-            if (*(char*)a != 'n') continue;
-            if (memcmp((void*)a, needle, nlen) == 0 && ((char*)a)[nlen] == '\0') {
-                strs.push_back(a);
-                if (strs.size() >= 8) break;
-            }
-        }
-        if (strs.size() >= 8) break;
-    }
-    if (strs.empty()) { mod_log("input: 没有 nativeInjectEvent 字符串"); return; }
-    mod_log("input: 字符串出现 %zu 次，首个 %p", strs.size(), (void*)strs[0]);
-
-    auto in_readable = [&](uintptr_t a) -> bool {
-        for (auto& sg : segs) if (a >= sg.start && a < sg.end) return true;
-        return false;
-    };
-    auto in_exec = [&](uintptr_t a) -> bool {
-        for (auto& sg : segs) if (sg.exec && a >= sg.start && a < sg.end) return true;
-        return false;
-    };
-
-    // 2) 在所有可读段找指向这些字符串的指针（不限于 rw）
-    void* fn = nullptr;
-    for (uintptr_t str : strs) {
-        for (auto& sg : segs) {
-            if (sg.exec) continue;
-            for (uintptr_t a = sg.start; a + 24 <= sg.end; a += 8) {
-                if (*(uintptr_t*)a != str) continue;
-                uintptr_t sigp = *(uintptr_t*)(a + 8);
-                uintptr_t fp = *(uintptr_t*)(a + 16);
-                if (!in_readable(sigp) || !in_exec(fp)) continue;
-                const char* sig = (const char*)sigp;
-                if (!strstr(sig, "MotionEvent")) continue;
-                mod_log("input: 表项 %p sig=%s fn=%p", (void*)a, sig, (void*)fp);
-                fn = (void*)fp;
-                break;
-            }
-            if (fn) break;
-        }
-        if (fn) break;
-    }
-    if (!fn) { mod_log("input: 仍未找到表项"); return; }
-
-    void* tramp = nullptr;
-    if (inline_hook(fn, (void*)hook_inject, &tramp)) {
-        g_orig_inject = tramp;
-        mod_log("input: nativeInjectEvent hook 成功 tramp=%p", tramp);
-    } else {
-        mod_log("input: inline hook 失败");
-    }
+    mod_log("input: 由 Java 层 Touch.feed 驱动");
 }
