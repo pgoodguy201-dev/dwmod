@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <cstring>
+#include <initializer_list>
 #include "il2cpp_api.h"
 
 static void* libil2cpp = nullptr;
@@ -37,19 +39,17 @@ static void dump_class(Il2CppImage* img, const char* ns, const char* name) {
     if (!k) { LOGE("找不到类 %s.%s", ns, name); return; }
     LOGI("=== %s.%s ===", ns, name);
     int fc = 0;
-    auto f = ic::class_get_fields(k, nullptr);
-    if (f) {
-        for (int i = 0; i < 60; i++) {
-            auto fi = &f[i];
-            const char* fn = ic::field_get_name(fi);
-            if (!fn) break;
-            size_t off = ic::field_get_offset(fi);
-            auto ty = ic::field_get_type(fi);
-            char* tn = ty ? ic::type_get_name(ty) : nullptr;
-            LOGI("  field %-28s offset=0x%zx type=%s", fn, off, tn ? tn : "?");
-            if (tn) ic::il2cpp_free(tn);
-            fc++;
-        }
+    void* iter = nullptr;
+    FieldInfo* fi;
+    while ((fi = ic::class_get_fields(k, &iter)) != nullptr) {
+        const char* fn = ic::field_get_name(fi);
+        if (!fn) break;
+        size_t off = ic::field_get_offset(fi);
+        auto ty = ic::field_get_type(fi);
+        char* tn = ty ? ic::type_get_name(ty) : nullptr;
+        LOGI("  field %-28s offset=0x%zx type=%s", fn, off, tn ? tn : "?");
+        if (tn) ic::il2cpp_free(tn);
+        if (++fc > 60) break;
     }
     LOGI("  字段数=%d", fc);
     for (const char* m : {"get_DamageStat","get_RateStat","get_RangeStat","get_AccuracyStat","get_MobilityStat","get_Interval"}) {
