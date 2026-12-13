@@ -79,7 +79,7 @@ static void* worker(void*) {
     return nullptr;
 }
 
-extern "C" __attribute__((constructor)) static void on_load() {
+extern "C" __attribute__((constructor)) void on_load() {
     LOGI("libdwmod.so 已注入");
     pthread_t t;
     pthread_create(&t, nullptr, worker, nullptr);
