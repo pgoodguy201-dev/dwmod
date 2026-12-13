@@ -7,6 +7,8 @@
 #include <cstring>
 #include <pthread.h>
 #include "plt_hook.h"
+#include <dlfcn.h>
+#include <cstring>
 
 extern void draw_menu();
 
@@ -87,7 +89,11 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
     return g_orig_swap ? g_orig_swap(dpy, surf) : EGL_TRUE;
 }
 
+bool inline_hook(void* target, void* repl, void** trampoline_out);
+void detect_graphics_api();
+
 void start_render() {
+    detect_graphics_api();
     bool swap_ok = false, proc_ok = false;
     for (int i = 0; i < 300 && !(swap_ok && proc_ok); i++) {
         if (!swap_ok) swap_ok = patch_got("libunity.so", "eglSwapBuffers", (void*)my_swap, (void**)&g_orig_swap) > 0;
@@ -96,5 +102,26 @@ void start_render() {
         struct timespec ts{0, 200 * 1000 * 1000};
         nanosleep(&ts, nullptr);
     }
-    mod_log("hook 结果: swap=%d getproc=%d orig_swap=%p", swap_ok, proc_ok, (void*)g_orig_swap);
+    mod_log("GOT hook: swap=%d getproc=%d", swap_ok, proc_ok);
+
+    // 最后手段：inline hook libEGL 里的函数本体
+    for (int i = 0; i < 150; i++) {
+        void* h = dlopen("libEGL.so", RTLD_NOW);
+        if (h) {
+            void* fn = dlsym(h, "eglSwapBuffers");
+            if (fn) {
+                void* tramp = nullptr;
+                if (inline_hook(fn, (void*)my_swap, &tramp)) {
+                    g_orig_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))tramp;
+                    mod_log("libEGL eglSwapBuffers inline hook 成功，原函数跳板=%p", tramp);
+                    return;
+                }
+                mod_log("inline hook 失败，函数地址=%p", fn);
+                return;
+            }
+        }
+        struct timespec ts{0, 200 * 1000 * 1000};
+        nanosleep(&ts, nullptr);
+    }
+    mod_log("libEGL 一直没加载");
 }
