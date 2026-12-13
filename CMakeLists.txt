@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.18)
+project(dwmod CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -O2 -fvisibility=hidden")
+add_library(dwmod SHARED src/probe.cpp)
+target_link_libraries(dwmod log dl android)
