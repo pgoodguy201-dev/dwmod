@@ -4,8 +4,9 @@
 #include <cstdint>
 #include <android/log.h>
 
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  "DWMod", __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "DWMod", __VA_ARGS__)
+extern void mod_log(const char* fmt, ...);
+#define LOGI(...) mod_log(__VA_ARGS__)
+#define LOGE(...) mod_log(__VA_ARGS__)
 
 // 只声明用到的 il2cpp 导出 API（libil2cpp.so 里 2659 个导出中确认存在）
 struct Il2CppImage;
