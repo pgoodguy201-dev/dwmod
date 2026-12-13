@@ -103,13 +103,11 @@ static void* worker(void*) {
     if (!ic::bind()) { mod_log("bind 失败"); return nullptr; }
     mod_log("bind 成功");
 
-    // 等 domain 就绪（最多 60s），不调用 thread_attach（早期会死锁）
-    void* dom = nullptr;
-    for (int i = 0; i < 600; i++) {
-        dom = ic::domain_get();
-        if (dom) break;
-        usleep(100 * 1000);
-    }
+    // 等到 il2cpp 完全初始化后再碰 API（早期调用 domain_get 会挂死）
+    mod_log("等待 il2cpp 初始化 25s ...");
+    sleep(25);
+    mod_log("开始探测 domain");
+    void* dom = ic::domain_get();
     mod_log("domain = %p", dom);
     if (!dom) { mod_log("domain 为空，放弃"); return nullptr; }
 
