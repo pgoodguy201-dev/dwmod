@@ -32,9 +32,10 @@ static void init_imgui(int w, int h) {
     io.DeltaTime = 1.0f / 60.0f;
 
     const char* fonts[] = {
+        "/system/fonts/SysSans-Hans-Regular.ttf",
+        "/system/fonts/SysFont-Hans-Regular.ttf",
         "/system/fonts/NotoSansCJK-Regular.ttc",
         "/system/fonts/DroidSansFallback.ttf",
-        "/system/fonts/NotoSansSC-Regular.otf",
     };
     ImFontConfig cfg;
     cfg.OversampleH = 2;

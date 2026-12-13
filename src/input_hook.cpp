@@ -5,12 +5,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <dlfcn.h>
+#include <vector>
 
 extern bool inline_hook(void* target, void* repl, void** trampoline_out);
 
-struct Range { uintptr_t start, end, off; char perms[8]; char path[256]; };
+struct Seg { uintptr_t start, end; bool rw; };
 
-static bool find_lib(const char* name, uintptr_t* base, uintptr_t* data_lo, uintptr_t* data_hi) {
+static bool collect_segs(const char* name, std::vector<Seg>& segs, uintptr_t* base) {
     FILE* f = fopen("/proc/self/maps", "r");
     if (!f) return false;
     char line[512];
@@ -23,10 +24,8 @@ static bool find_lib(const char* name, uintptr_t* base, uintptr_t* data_lo, uint
         const char* nm = b ? b + 1 : path;
         if (strcmp(nm, name) != 0) continue;
         if (!got) { *base = s - o; got = true; }
-        if (perms[0] == 'r' && perms[1] == 'w') {
-            if (*data_lo == 0 || s < *data_lo) *data_lo = s;
-            if (e > *data_hi) *data_hi = e;
-        }
+        if (perms[0] != 'r') continue;
+        segs.push_back({s, e, perms[1] == 'w'});
     }
     fclose(f);
     return got;
@@ -106,34 +105,38 @@ static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
 }
 
 void start_input_hook() {
-    uintptr_t base = 0, dlo = 0, dhi = 0;
-    if (!find_lib("libunity.so", &base, &dlo, &dhi)) {
-        mod_log("input: 找不到 libunity");
-        return;
-    }
-    mod_log("input: libunity base=%p data=%p-%p", (void*)base, (void*)dlo, (void*)dhi);
+    std::vector<Seg> segs;
+    uintptr_t base = 0;
+    if (!collect_segs("libunity.so", segs, &base)) { mod_log("input: 找不到 libunity"); return; }
+    mod_log("input: libunity base=%p，可读段 %zu 个", (void*)base, segs.size());
 
-    // 1) 在可读段里找字符串 "nativeInjectEvent"
     const char* needle = "nativeInjectEvent";
     size_t nlen = strlen(needle);
     uintptr_t str_addr = 0;
-    for (uintptr_t a = base; a < dhi; a += 8) {
-        if (memcmp((void*)a, needle, nlen) == 0 && ((char*)a)[nlen] == '\0') { str_addr = a; break; }
+    for (auto& sg : segs) {
+        for (uintptr_t a = sg.start; a + nlen < sg.end; a++) {
+            if (*(char*)a != 'n') continue;
+            if (memcmp((void*)a, needle, nlen) == 0 && ((char*)a)[nlen] == '\0') { str_addr = a; break; }
+        }
+        if (str_addr) break;
     }
     if (!str_addr) { mod_log("input: 找不到 nativeInjectEvent 字符串"); return; }
     mod_log("input: 字符串地址 %p", (void*)str_addr);
 
-    // 2) 在数据段找指向它的指针（JNINativeMethod.name）
     void* fn = nullptr;
-    for (uintptr_t a = dlo; a + 24 <= dhi; a += 8) {
-        if (*(uintptr_t*)a != str_addr) continue;
-        const char* sig = *(const char**) (a + 8);
-        void* f = *(void**)(a + 16);
-        if (!readable(sig) || !f) continue;
-        if (strstr(sig, "MotionEvent") == nullptr) continue;
-        mod_log("input: 命中表项 name=%p sig=%s fn=%p", (void*)a, sig, f);
-        fn = f;
-        break;
+    for (auto& sg : segs) {
+        if (!sg.rw) continue;
+        for (uintptr_t a = sg.start; a + 24 <= sg.end; a += 8) {
+            if (*(uintptr_t*)a != str_addr) continue;
+            const char* sig = *(const char**)(a + 8);
+            void* f = *(void**)(a + 16);
+            if (!sig || !f) continue;
+            if (strstr(sig, "MotionEvent") == nullptr) continue;
+            mod_log("input: 命中 name=%p sig=%s fn=%p", (void*)a, sig, f);
+            fn = f;
+            break;
+        }
+        if (fn) break;
     }
     if (!fn) { mod_log("input: 没找到 nativeInjectEvent 表项"); return; }
 
