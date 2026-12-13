@@ -50,7 +50,9 @@ static bool readable(const char* p) {
 }
 
 static void* g_orig_inject = nullptr;
-static jmethodID m_action = nullptr, m_x = nullptr, m_y = nullptr;
+static jmethodID m_action = nullptr, m_x = nullptr, m_y = nullptr, m_pc = nullptr;
+extern bool g_menu_visible;
+static bool g_3f_started = false;
 static bool g_im_ready = false;
 
 static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
@@ -59,9 +61,21 @@ static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
         m_action = env->GetMethodID(c, "getAction", "()I");
         m_x = env->GetMethodID(c, "getX", "()F");
         m_y = env->GetMethodID(c, "getY", "()F");
+        m_pc = env->GetMethodID(c, "getPointerCount", "()I");
     }
     if (event && m_action) {
         int act = env->CallIntMethod(event, m_action);
+        int pc = m_pc ? env->CallIntMethod(event, m_pc) : 1;
+        // 三指按下 = 切换菜单显示
+        if (pc >= 3) {
+            if (!g_3f_started) {
+                g_3f_started = true;
+                g_menu_visible = !g_menu_visible;
+                mod_log("三指切换菜单 -> %d", (int)g_menu_visible);
+            }
+        } else if ((act & 0xff) == 1) {
+            g_3f_started = false;
+        }
         float x = env->CallFloatMethod(event, m_x);
         float y = env->CallFloatMethod(event, m_y);
         ImGuiIO& io = ImGui::GetIO();

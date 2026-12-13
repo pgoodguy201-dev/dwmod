@@ -17,6 +17,7 @@ static __eglMustCastToProperFunctionPointerType (*g_orig_getproc)(const char*) =
 static int g_swap_calls = 0;
 
 static bool g_imgui_ready = false;
+bool g_menu_visible = true;
 static pthread_mutex_t g_render_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void init_imgui(int w, int h) {
@@ -80,7 +81,7 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
         io.DisplaySize = ImVec2((float)w, (float)h);
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
-        draw_menu();
+        if (g_menu_visible) draw_menu();
         ImGui::Render();
         glViewport(0, 0, w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

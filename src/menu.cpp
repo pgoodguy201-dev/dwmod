@@ -1,6 +1,7 @@
 #include "imgui.h"
 #include <cstdio>
 
+extern bool g_menu_visible;
 static bool g_style_done = false;
 static int g_tab = 0;
 
@@ -62,6 +63,8 @@ void draw_menu() {
         ImGui::PopStyleColor();
         ImGui::SameLine();
         ImGui::TextDisabled("| mod menu");
+        ImGui::SameLine(ImGui::GetWindowWidth() - 44);
+        if (ImGui::Button("x##hide", ImVec2(28, 28))) g_menu_visible = false;
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
