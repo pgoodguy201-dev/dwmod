@@ -122,7 +122,7 @@ static void* worker(void*) {
         auto im = ic::assembly_get_image(asms[i]);
         const char* nm = im ? ic::image_get_name(im) : nullptr;
         if (i < 5) mod_log("  image[%zu] = %s", i, nm ? nm : "(null)");
-        if (nm && strcmp(nm, "Assembly-CSharp") == 0) { img = im; break; }
+        if (nm && (strcmp(nm, "Assembly-CSharp") == 0 || strcmp(nm, "Assembly-CSharp.dll") == 0)) { img = im; break; }
     }
     mod_log("image = %p", (void*)img);
     if (!img) { mod_log("没找到 Assembly-CSharp"); return nullptr; }
@@ -130,6 +130,8 @@ static void* worker(void*) {
     dump_class(img, "CombatSandbox.Demo", "WeaponDef");
     dump_class(img, "CombatSandbox", "ArenaTarget");
     dump_class(img, "CombatSandbox", "CombatBrain");
+    dump_class(img, "CombatSandbox", "CarriedRifle");
+    dump_class(img, "CombatSandbox", "Physiology");
     mod_log("PROBE DONE");
     return nullptr;
 }
