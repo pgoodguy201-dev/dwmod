@@ -97,16 +97,38 @@ static void dump_class(Il2CppImage* img, const char* ns, const char* name) {
 }
 
 static void* worker(void*) {
+    mod_log("worker 启动");
     if (!wait_il2cpp()) { mod_log("等不到 libil2cpp"); return nullptr; }
     mod_log("开始绑定 il2cpp API");
     if (!ic::bind()) { mod_log("bind 失败"); return nullptr; }
     mod_log("bind 成功");
-    for (int i = 0; i < 100 && !ic::domain_get(); i++) usleep(100 * 1000);
-    auto dom = ic::domain_get();
-    if (!dom) { mod_log("domain 为空"); return nullptr; }
-    ic::thread_attach(dom);
-    auto img = find_image("Assembly-CSharp");
+
+    // 等 domain 就绪（最多 60s），不调用 thread_attach（早期会死锁）
+    void* dom = nullptr;
+    for (int i = 0; i < 600; i++) {
+        dom = ic::domain_get();
+        if (dom) break;
+        usleep(100 * 1000);
+    }
+    mod_log("domain = %p", dom);
+    if (!dom) { mod_log("domain 为空，放弃"); return nullptr; }
+
+    size_t n = 0;
+    mod_log("查询 assemblies ...");
+    auto asms = ic::domain_get_assemblies((Il2CppDomain*)dom, &n);
+    mod_log("assemblies 返回 %p, 数量 %zu", (void*)asms, n);
+    if (!asms || n == 0) return nullptr;
+
+    Il2CppImage* img = nullptr;
+    for (size_t i = 0; i < n; i++) {
+        auto im = ic::assembly_get_image(asms[i]);
+        const char* nm = im ? ic::image_get_name(im) : nullptr;
+        if (i < 5) mod_log("  image[%zu] = %s", i, nm ? nm : "(null)");
+        if (nm && strcmp(nm, "Assembly-CSharp") == 0) { img = im; break; }
+    }
+    mod_log("image = %p", (void*)img);
     if (!img) { mod_log("没找到 Assembly-CSharp"); return nullptr; }
+
     dump_class(img, "CombatSandbox.Demo", "WeaponDef");
     dump_class(img, "CombatSandbox", "ArenaTarget");
     dump_class(img, "CombatSandbox", "CombatBrain");
