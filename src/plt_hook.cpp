@@ -2,9 +2,12 @@
 #include "log.h"
 #include <link.h>
 #include <cstring>
+#include <cerrno>
 #include <cstdint>
 #include <elf.h>
 #include <android/log.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 struct GotTarget {
     void** slot = nullptr;
@@ -76,7 +79,17 @@ bool hook_egl_swap(void* replacement) {
         return false;
     }
     mod_log("eglSwapBuffers GOT slot=%p 原函数=%p", (void*)g_eglSwap.slot, g_eglSwap.original);
+    // GOT 在 RELRO 段是只读的，先放开写权限
+    long page = sysconf(_SC_PAGESIZE);
+    uintptr_t addr = (uintptr_t)g_eglSwap.slot;
+    void* page_start = (void*)(addr & ~(uintptr_t)(page - 1));
+    if (mprotect(page_start, (size_t)page, PROT_READ | PROT_WRITE) != 0) {
+        mod_log("mprotect 失败 errno=%d", errno);
+        return false;
+    }
     *g_eglSwap.slot = replacement;
+    __builtin___clear_cache((char*)g_eglSwap.slot, (char*)g_eglSwap.slot + sizeof(void*));
+    mod_log("GOT 写入完成，新函数=%p", (void*)replacement);
     return true;
 }
 
