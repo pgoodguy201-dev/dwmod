@@ -92,6 +92,8 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
 bool inline_hook(void* target, void* repl, void** trampoline_out);
 void detect_graphics_api();
 
+void start_input_hook();
+
 void start_render() {
     detect_graphics_api();
     bool swap_ok = false, proc_ok = false;
@@ -114,6 +116,7 @@ void start_render() {
                 if (inline_hook(fn, (void*)my_swap, &tramp)) {
                     g_orig_swap = (EGLBoolean(*)(EGLDisplay, EGLSurface))tramp;
                     mod_log("libEGL eglSwapBuffers inline hook 成功，原函数跳板=%p", tramp);
+                    start_input_hook();
                     return;
                 }
                 mod_log("inline hook 失败，函数地址=%p", fn);

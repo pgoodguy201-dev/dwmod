@@ -10,6 +10,7 @@ add_library(dwmod SHARED
   src/probe.cpp
   src/plt_hook.cpp
   src/inline_hook.cpp
+  src/input_hook.cpp
   src/render.cpp
   src/menu.cpp
   ${IMGUI_DIR}/imgui.cpp
