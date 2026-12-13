@@ -55,27 +55,27 @@ extern bool g_menu_visible;
 static bool g_3f_started = false;
 static bool g_im_ready = false;
 
+static jclass g_cMotion = nullptr, g_cKey = nullptr;
+static jmethodID m_keyCode = nullptr, m_keyAction = nullptr;
+
 static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
-    if (event && !m_action) {
-        jclass c = env->GetObjectClass(event);
-        m_action = env->GetMethodID(c, "getAction", "()I");
-        m_x = env->GetMethodID(c, "getX", "()F");
-        m_y = env->GetMethodID(c, "getY", "()F");
-        m_pc = env->GetMethodID(c, "getPointerCount", "()I");
+    if (!g_cMotion) {
+        jclass mc = env->FindClass("android/view/MotionEvent");
+        jclass kc = env->FindClass("android/view/KeyEvent");
+        g_cMotion = (jclass)env->NewGlobalRef(mc);
+        g_cKey = (jclass)env->NewGlobalRef(kc);
     }
-    if (event && m_action) {
+
+    if (event && g_cMotion && env->IsInstanceOf(event, g_cMotion)) {
+        if (!m_action) {
+            jclass c = env->GetObjectClass(event);
+            m_action = env->GetMethodID(c, "getAction", "()I");
+            m_x = env->GetMethodID(c, "getX", "()F");
+            m_y = env->GetMethodID(c, "getY", "()F");
+            m_pc = env->GetMethodID(c, "getPointerCount", "()I");
+        }
         int act = env->CallIntMethod(event, m_action);
         int pc = m_pc ? env->CallIntMethod(event, m_pc) : 1;
-        // 三指按下 = 切换菜单显示
-        if (pc >= 3) {
-            if (!g_3f_started) {
-                g_3f_started = true;
-                g_menu_visible = !g_menu_visible;
-                mod_log("三指切换菜单 -> %d", (int)g_menu_visible);
-            }
-        } else if ((act & 0xff) == 1) {
-            g_3f_started = false;
-        }
         float x = env->CallFloatMethod(event, m_x);
         float y = env->CallFloatMethod(event, m_y);
         ImGuiIO& io = ImGui::GetIO();
@@ -83,8 +83,24 @@ static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
         int a = act & 0xff;
         if (a == 0) io.AddMouseButtonEvent(0, true);
         else if (a == 1 || a == 3) io.AddMouseButtonEvent(0, false);
-        if (act == 0) mod_log("触摸 DOWN %.1f,%.1f", x, y);
+        // 三指也算备用
+        if (pc >= 3) {
+            if (!g_3f_started) { g_3f_started = true; g_menu_visible = !g_menu_visible; mod_log("三指切换 -> %d", (int)g_menu_visible); }
+        } else if (a == 1) g_3f_started = false;
+    } else if (event && g_cKey && env->IsInstanceOf(event, g_cKey)) {
+        if (!m_keyCode) {
+            jclass c = env->GetObjectClass(event);
+            m_keyCode = env->GetMethodID(c, "getKeyCode", "()I");
+            m_keyAction = env->GetMethodID(c, "getAction", "()I");
+        }
+        int code = env->CallIntMethod(event, m_keyCode);
+        int kact = env->CallIntMethod(event, m_keyAction);
+        if (kact == 0 && (code == 24 || code == 25)) {   // 24=音量+, 25=音量-
+            g_menu_visible = !g_menu_visible;
+            mod_log("音量键(%d)切换菜单 -> %d", code, (int)g_menu_visible);
+        }
     }
+
     using Fn = jboolean (*)(JNIEnv*, jobject, jobject);
     return g_orig_inject ? ((Fn)g_orig_inject)(env, thiz, event) : JNI_FALSE;
 }

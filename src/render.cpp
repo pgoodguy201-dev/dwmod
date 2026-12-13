@@ -11,6 +11,7 @@
 #include <cstring>
 
 extern void draw_menu();
+extern void draw_fab();
 
 static EGLBoolean (*g_orig_swap)(EGLDisplay, EGLSurface) = nullptr;
 static __eglMustCastToProperFunctionPointerType (*g_orig_getproc)(const char*) = nullptr;
@@ -81,6 +82,7 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
         io.DisplaySize = ImVec2((float)w, (float)h);
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
+        draw_fab();
         if (g_menu_visible) draw_menu();
         ImGui::Render();
         glViewport(0, 0, w, h);

@@ -41,6 +41,8 @@ static void apply_nl_style() {
     c[ImGuiCol_Separator]      = ImVec4(0.20f, 0.20f, 0.24f, 1.00f);
 }
 
+void draw_fab();
+
 void draw_menu() {
     if (!g_style_done) { apply_nl_style(); g_style_done = true; }
 
@@ -106,4 +108,47 @@ void draw_menu() {
     ImGui::EndChild();
 
     ImGui::End();
+}
+
+// ===== 可拖动悬浮球 =====
+static ImVec2 g_fab_pos = ImVec2(70, 320);
+static bool g_fab_drag = false;
+static ImVec2 g_fab_drag_start = ImVec2(0, 0);
+
+void draw_fab() {
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(g_fab_pos, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(64, 64), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::Begin("##fab", nullptr,
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+    ImGui::InvisibleButton("##fabbtn", ImVec2(64, 64));
+    bool active = ImGui::IsItemActive();
+    bool activated = ImGui::IsItemActivated();
+    bool deactivated = ImGui::IsItemDeactivated();
+
+    if (activated) { g_fab_drag = false; g_fab_drag_start = io.MousePos; }
+    if (active) {
+        ImVec2 d(io.MousePos.x - g_fab_drag_start.x, io.MousePos.y - g_fab_drag_start.y);
+        if (d.x * d.x + d.y * d.y > 36.0f) g_fab_drag = true;
+        if (g_fab_drag) { g_fab_pos.x += io.MouseDelta.x; g_fab_pos.y += io.MouseDelta.y; }
+    }
+    if (deactivated && !g_fab_drag) g_menu_visible = !g_menu_visible;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 c(g_fab_pos.x + 32, g_fab_pos.y + 32);
+    ImU32 bg = g_menu_visible ? IM_COL32(143, 94, 245, 235) : IM_COL32(40, 40, 48, 235);
+    ImU32 edge = IM_COL32(180, 150, 255, 255);
+    dl->AddCircleFilled(c, 30.0f, bg, 32);
+    dl->AddCircle(c, 30.0f, edge, 32, 2.0f);
+    const char* txt = "NL";
+    ImVec2 ts = ImGui::CalcTextSize(txt);
+    dl->AddText(ImVec2(c.x - ts.x / 2, c.y - ts.y / 2), IM_COL32(255, 255, 255, 255), txt);
+
+    ImGui::End();
+    ImGui::PopStyleVar();
 }
