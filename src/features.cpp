@@ -92,16 +92,30 @@ void features_init(Il2CppImage* img) {
             ic::field_static_get_value(fAll, &list);
             mod_log("WeaponCatalog.All = %p", list);
             if (list) {
-                // List<T>: _items@0x10, _size@0x18；数组元素从 0x20 开始
-                void* items = *(void**)((char*)list + 0x10);
-                if (items) {
-                    int len = *(int*)((char*)items + 0x18);
-                    mod_log("All._items=%p 长度=%d", items, len);
-                    for (int i = 0; i < len && i < 1000; i++) {
-                        void* w = *(void**)((char*)items + 0x20 + i * 8);
+                uintptr_t v10 = *(uintptr_t*)((char*)list + 0x10);
+                uintptr_t v18 = *(uintptr_t*)((char*)list + 0x18);
+                uintptr_t v20 = *(uintptr_t*)((char*)list + 0x20);
+                mod_log("All 布局: +10=%p +18=%llu +20=%p", (void*)v10,
+                        (unsigned long long)v18, (void*)v20);
+                // 情况 A：数组本身（元素从 +0x20 开始，长度在 +0x18）
+                if (v18 > 0 && v18 < 5000) {
+                    for (unsigned i = 0; i < v18; i++) {
+                        void* w = *(void**)((char*)list + 0x20 + i * 8);
                         if (w) g_weapons.push_back(w);
                     }
-                    mod_log("从 All 读到 %zu 个武器", g_weapons.size());
+                    mod_log("按数组解析，得到 %zu 个武器", g_weapons.size());
+                }
+                // 情况 B：List<T>（_items@0x10）
+                if (g_weapons.empty() && v10) {
+                    void* items = (void*)v10;
+                    int len = *(int*)((char*)items + 0x18);
+                    if (len > 0 && len < 5000) {
+                        for (int i = 0; i < len; i++) {
+                            void* w = *(void**)((char*)items + 0x20 + i * 8);
+                            if (w) g_weapons.push_back(w);
+                        }
+                        mod_log("按 List 解析，得到 %zu 个武器", g_weapons.size());
+                    }
                 }
             }
         }

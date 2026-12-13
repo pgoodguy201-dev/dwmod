@@ -108,6 +108,9 @@ static jboolean hook_inject(JNIEnv* env, jobject thiz, jobject event) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_dwmod_Touch_feed(JNIEnv* env, jclass, jobject event) {
     if (!event) return;
+    static int calls = 0;
+    if (calls < 5) mod_log("Java feed 触发 #%d", calls);
+    calls++;
     static jmethodID mAction = nullptr, mX = nullptr, mY = nullptr, mPc = nullptr;
     if (!mAction) {
         jclass c = env->GetObjectClass(event);
