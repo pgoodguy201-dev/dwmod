@@ -84,6 +84,29 @@ void features_init(Il2CppImage* img) {
         }
     }
 
+    // 先从 WeaponCatalog.All 静态字段读武器列表
+    if (cat) {
+        FieldInfo* fAll = find_field(cat, "All");
+        if (fAll) {
+            void* list = nullptr;
+            ic::field_static_get_value(fAll, &list);
+            mod_log("WeaponCatalog.All = %p", list);
+            if (list) {
+                // List<T>: _items@0x10, _size@0x18；数组元素从 0x20 开始
+                void* items = *(void**)((char*)list + 0x10);
+                if (items) {
+                    int len = *(int*)((char*)items + 0x18);
+                    mod_log("All._items=%p 长度=%d", items, len);
+                    for (int i = 0; i < len && i < 1000; i++) {
+                        void* w = *(void**)((char*)items + 0x20 + i * 8);
+                        if (w) g_weapons.push_back(w);
+                    }
+                    mod_log("从 All 读到 %zu 个武器", g_weapons.size());
+                }
+            }
+        }
+    }
+
     // 记录 WeaponDef 构造出来的实例
     void* it = nullptr;
     const MethodInfo* mi;

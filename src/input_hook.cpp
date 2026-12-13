@@ -9,7 +9,7 @@
 
 extern bool inline_hook(void* target, void* repl, void** trampoline_out);
 
-struct Seg { uintptr_t start, end; bool rw; };
+struct Seg { uintptr_t start, end; bool rw; bool exec; };
 
 static bool collect_segs(const char* name, std::vector<Seg>& segs, uintptr_t* base) {
     FILE* f = fopen("/proc/self/maps", "r");
@@ -25,7 +25,7 @@ static bool collect_segs(const char* name, std::vector<Seg>& segs, uintptr_t* ba
         if (strcmp(nm, name) != 0) continue;
         if (!got) { *base = s - o; got = true; }
         if (perms[0] != 'r') continue;
-        segs.push_back({s, e, perms[1] == 'w'});
+        segs.push_back({s, e, perms[1] == 'w', perms[2] == 'x'});
     }
     fclose(f);
     return got;
@@ -108,37 +108,56 @@ void start_input_hook() {
     std::vector<Seg> segs;
     uintptr_t base = 0;
     if (!collect_segs("libunity.so", segs, &base)) { mod_log("input: 找不到 libunity"); return; }
-    mod_log("input: libunity base=%p，可读段 %zu 个", (void*)base, segs.size());
+    mod_log("input: libunity base=%p，段 %zu 个", (void*)base, segs.size());
 
     const char* needle = "nativeInjectEvent";
     size_t nlen = strlen(needle);
-    uintptr_t str_addr = 0;
+
+    // 1) 收集所有出现位置
+    std::vector<uintptr_t> strs;
     for (auto& sg : segs) {
         for (uintptr_t a = sg.start; a + nlen < sg.end; a++) {
             if (*(char*)a != 'n') continue;
-            if (memcmp((void*)a, needle, nlen) == 0 && ((char*)a)[nlen] == '\0') { str_addr = a; break; }
+            if (memcmp((void*)a, needle, nlen) == 0 && ((char*)a)[nlen] == '\0') {
+                strs.push_back(a);
+                if (strs.size() >= 8) break;
+            }
         }
-        if (str_addr) break;
+        if (strs.size() >= 8) break;
     }
-    if (!str_addr) { mod_log("input: 找不到 nativeInjectEvent 字符串"); return; }
-    mod_log("input: 字符串地址 %p", (void*)str_addr);
+    if (strs.empty()) { mod_log("input: 没有 nativeInjectEvent 字符串"); return; }
+    mod_log("input: 字符串出现 %zu 次，首个 %p", strs.size(), (void*)strs[0]);
 
+    auto in_readable = [&](uintptr_t a) -> bool {
+        for (auto& sg : segs) if (a >= sg.start && a < sg.end) return true;
+        return false;
+    };
+    auto in_exec = [&](uintptr_t a) -> bool {
+        for (auto& sg : segs) if (sg.exec && a >= sg.start && a < sg.end) return true;
+        return false;
+    };
+
+    // 2) 在所有可读段找指向这些字符串的指针（不限于 rw）
     void* fn = nullptr;
-    for (auto& sg : segs) {
-        if (!sg.rw) continue;
-        for (uintptr_t a = sg.start; a + 24 <= sg.end; a += 8) {
-            if (*(uintptr_t*)a != str_addr) continue;
-            const char* sig = *(const char**)(a + 8);
-            void* f = *(void**)(a + 16);
-            if (!sig || !f) continue;
-            if (strstr(sig, "MotionEvent") == nullptr) continue;
-            mod_log("input: 命中 name=%p sig=%s fn=%p", (void*)a, sig, f);
-            fn = f;
-            break;
+    for (uintptr_t str : strs) {
+        for (auto& sg : segs) {
+            if (sg.exec) continue;
+            for (uintptr_t a = sg.start; a + 24 <= sg.end; a += 8) {
+                if (*(uintptr_t*)a != str) continue;
+                uintptr_t sigp = *(uintptr_t*)(a + 8);
+                uintptr_t fp = *(uintptr_t*)(a + 16);
+                if (!in_readable(sigp) || !in_exec(fp)) continue;
+                const char* sig = (const char*)sigp;
+                if (!strstr(sig, "MotionEvent")) continue;
+                mod_log("input: 表项 %p sig=%s fn=%p", (void*)a, sig, (void*)fp);
+                fn = (void*)fp;
+                break;
+            }
+            if (fn) break;
         }
         if (fn) break;
     }
-    if (!fn) { mod_log("input: 没找到 nativeInjectEvent 表项"); return; }
+    if (!fn) { mod_log("input: 仍未找到表项"); return; }
 
     void* tramp = nullptr;
     if (inline_hook(fn, (void*)hook_inject, &tramp)) {
