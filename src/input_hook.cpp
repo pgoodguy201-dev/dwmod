@@ -6,6 +6,27 @@
 #include <cstdio>
 #include <dlfcn.h>
 #include <vector>
+#include <mutex>
+
+struct TouchEv { int type; float x, y; }; // 0=pos 1=down 2=up
+static std::mutex g_touch_mtx;
+static std::vector<TouchEv> g_touch_q;
+static void touch_push(int type, float x, float y) {
+    std::lock_guard<std::mutex> lk(g_touch_mtx);
+    if (g_touch_q.size() < 256) g_touch_q.push_back({type, x, y});
+}
+void flush_touch_events() {
+    std::vector<TouchEv> q;
+    { std::lock_guard<std::mutex> lk(g_touch_mtx); q.swap(g_touch_q); }
+    if (q.empty()) return;
+    if (!ImGui::GetCurrentContext()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    for (auto& e : q) {
+        if (e.type == 0) io.AddMousePosEvent(e.x, e.y);
+        else if (e.type == 1) io.AddMouseButtonEvent(0, true);
+        else if (e.type == 2) io.AddMouseButtonEvent(0, false);
+    }
+}
 
 extern bool inline_hook(void* target, void* repl, void** trampoline_out);
 
@@ -120,18 +141,16 @@ Java_com_dwmod_Touch_feed(JNIEnv* env, jclass, jobject event) {
         mPc = env->GetMethodID(c, "getPointerCount", "()I");
         if (!ImGui::GetCurrentContext()) mod_log("input: ImGui 未初始化，事件丢弃");
     }
-    if (!ImGui::GetCurrentContext()) return;
 
     int act = env->CallIntMethod(event, mAction);
     int pc = mPc ? env->CallIntMethod(event, mPc) : 1;
     float x = env->CallFloatMethod(event, mX);
     float y = env->CallFloatMethod(event, mY);
 
-    ImGuiIO& io = ImGui::GetIO();
-    io.AddMousePosEvent(x, y);
+    touch_push(0, x, y);
     int a = act & 0xff;
-    if (a == 0) io.AddMouseButtonEvent(0, true);
-    else if (a == 1 || a == 3) io.AddMouseButtonEvent(0, false);
+    if (a == 0) touch_push(1, x, y);
+    else if (a == 1 || a == 3) touch_push(2, x, y);
 
     static bool logged = false;
     if (!logged && a == 0) { logged = true; mod_log("触摸事件到达: %.1f,%.1f pc=%d", x, y, pc); }

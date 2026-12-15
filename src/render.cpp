@@ -5,13 +5,18 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <cstring>
+#include <mutex>
+#include <vector>
 #include <pthread.h>
 #include "plt_hook.h"
 #include <dlfcn.h>
 #include <cstring>
+#include <mutex>
+#include <vector>
 
 extern void draw_menu();
 extern void draw_fab();
+extern void flush_touch_events();
 
 static EGLBoolean (*g_orig_swap)(EGLDisplay, EGLSurface) = nullptr;
 static __eglMustCastToProperFunctionPointerType (*g_orig_getproc)(const char*) = nullptr;
@@ -82,7 +87,16 @@ static EGLBoolean my_swap(EGLDisplay dpy, EGLSurface surf) {
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2((float)w, (float)h);
         ImGui_ImplOpenGL3_NewFrame();
+        flush_touch_events();
         ImGui::NewFrame();
+        {
+            static int dbg = 0;
+            if (dbg < 12) {
+                ImGuiIO& io2 = ImGui::GetIO();
+                mod_log("frame%d mouse=%.1f,%.1f down=%d", dbg, io2.MousePos.x, io2.MousePos.y, (int)io2.MouseDown[0]);
+                dbg++;
+            }
+        }
         draw_fab();
         if (g_menu_visible) draw_menu();
         ImGui::Render();
