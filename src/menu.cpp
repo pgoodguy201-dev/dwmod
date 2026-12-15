@@ -70,6 +70,11 @@ void draw_menu() {
         ImGui::PopStyleColor();
         ImGui::SameLine();
         ImGui::TextDisabled("| mod menu");
+        {
+            ImGuiIO& iop = ImGui::GetIO();
+            ImGui::SameLine();
+            ImGui::TextDisabled("m=%.0f,%.0f d=%d", iop.MousePos.x, iop.MousePos.y, (int)iop.MouseDown[0]);
+        }
         ImGui::SameLine(ImGui::GetWindowWidth() - 44);
         if (ImGui::Button("x##hide", ImVec2(28, 28))) g_menu_visible = false;
         ImGui::EndChild();

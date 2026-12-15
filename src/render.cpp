@@ -35,6 +35,7 @@ static void init_imgui(int w, int h) {
     io.DisplaySize = ImVec2((float)w, (float)h);
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
     io.DeltaTime = 1.0f / 60.0f;
+    io.ConfigInputTrickleEventQueue = false;
 
     const char* fonts[] = {
         "/system/fonts/SysSans-Hans-Regular.ttf",
